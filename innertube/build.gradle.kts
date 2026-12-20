@@ -1,6 +1,6 @@
 plugins {
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {
@@ -8,6 +8,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(kotlin("stdlib"))
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.content.negotiation)
