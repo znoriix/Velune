@@ -1,4 +1,3 @@
-      
 name: Build Velune APK
 
 on:
@@ -29,6 +28,74 @@ jobs:
           mkdir -p app/src/main/res
           echo "unqualifiedResLocale=en-US" > app/src/main/res/resources.properties
 
+      - name: Apply Znoriix name and anime logo
+        run: |
+          find app/src/main/res -name "strings.xml" -exec sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">Znoriix</string>|g' {} +
+          python3 -m pip install -q Pillow
+          python3 - << 'EOF'
+          import glob, os
+          from PIL import Image, ImageDraw
+
+          candidates = []
+          for ext in ("*.jpg", "*.jpeg", "*.png", "*.webp"):
+              candidates.extend(glob.glob(ext))
+          if not candidates:
+              raise SystemExit("No logo image found in repo root!")
+          logo_path = candidates[0]
+          print("Using logo:", logo_path)
+
+          img = Image.open(logo_path).convert("RGBA")
+          w, h = img.size
+          side = min(w, h)
+          left = (w - side) // 2
+          top = (h - side) // 2
+          sq = img.crop((left, top, left + side, top + side))
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, sz in sizes.items():
+              out_dir = os.path.join("app/src/main/res", folder)
+              os.makedirs(out_dir, exist_ok=True)
+              for old in ("ic_launcher.webp", "ic_launcher_round.webp", "ic_launcher.png", "ic_launcher_round.png"):
+                  p = os.path.join(out_dir, old)
+                  if os.path.exists(p):
+                      os.remove(p)
+              resized = sq.resize((sz, sz), Image.LANCZOS)
+              resized.save(os.path.join(out_dir, "ic_launcher.png"))
+
+              mask = Image.new("L", (sz, sz), 0)
+              draw = ImageDraw.Draw(mask)
+              draw.ellipse((0, 0, sz - 1, sz - 1), fill=255)
+              rnd = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+              rnd.paste(resized, (0, 0), mask)
+              rnd.save(os.path.join(out_dir, "ic_launcher_round.png"))
+
+          fg_dir = "app/src/main/res/drawable-nodpi"
+          os.makedirs(fg_dir, exist_ok=True)
+          canvas = Image.new("RGBA", (432, 432), (0, 0, 0, 255))
+          inner = sq.resize((300, 300), Image.LANCZOS)
+          canvas.paste(inner, (66, 66), inner)
+          canvas.save(os.path.join(fg_dir, "ic_znoriix_fg.png"))
+
+          anydpi = "app/src/main/res/mipmap-anydpi-v26"
+          os.makedirs(anydpi, exist_ok=True)
+          xml = """<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/black" />
+              <foreground android:drawable="@drawable/ic_znoriix_fg" />
+          </adaptive-icon>
+          """
+          for fname in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              with open(os.path.join(anydpi, fname), "w") as f:
+                  f.write(xml)
+          print("Znoriix icons generated successfully!")
+          EOF
+
       - name: Build Debug APK
         run: |
           gradle assembleDebug --no-daemon > build.log 2>&1 || (grep -m 25 -E "FAILURE:|What went wrong|^e: " build.log && echo "---" && tail -n 15 build.log && exit 1)
@@ -36,5 +103,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: velune-voice-debug-apk
+          name: znoriix-music-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          
